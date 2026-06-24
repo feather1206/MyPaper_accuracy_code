@@ -1,77 +1,134 @@
 import os
-import numpy as np
 import cv2
-from sklearn.metrics import precision_score, recall_score
+import numpy as np
 import matplotlib.pyplot as plt
-
-# select your folders and filename
-predicted_folder = r"Your_code_here"
-ground_truth_folder = r"your_code_here"
-filename = "image.png"
-
-predicted_path = os.path.join(predicted_folder, filename)
-ground_truth_path = os.path.join(ground_truth_folder, filename)
-
-# image reading
-predicted_image = cv2.imread(predicted_path, cv2.IMREAD_GRAYSCALE)
-ground_truth_image = cv2.imread(ground_truth_path, cv2.IMREAD_GRAYSCALE)
-
-if predicted_image is None or ground_truth_image is None:
-    raise FileNotFoundError(f"The image could not be loaded.\nPred: {predicted_path}\nGT: {ground_truth_path}")
-
-# resize predicted image to match ground truth size
-gt_height, gt_width = ground_truth_image.shape[:2]
-predicted_image_resized = cv2.resize(predicted_image, (gt_width, gt_height), interpolation=cv2.INTER_NEAREST)
-
-predicted_binary = (predicted_image_resized == 255).astype(np.uint8)
-ground_truth_binary = (ground_truth_image == 255).astype(np.uint8)
-
-precision = precision_score(ground_truth_binary.flatten(), predicted_binary.flatten())
-recall = recall_score(ground_truth_binary.flatten(), predicted_binary.flatten())
-
-intersection = np.logical_and(predicted_binary, ground_truth_binary).sum()
-union = np.logical_or(predicted_binary, ground_truth_binary).sum()
-iou = intersection / union if union > 0 else 0
-
-print(f"Precision: {precision:.4f}")
-print(f"Recall: {recall:.4f}")
-print(f"IoU: {iou:.4f}")
-
-color_map = np.zeros((gt_height, gt_width, 3), dtype=np.uint8)
-
-# True Positive 
-color_map[(predicted_binary == 1) & (ground_truth_binary == 1)] = [0, 255, 0]
-# False Negative 
-color_map[(predicted_binary == 0) & (ground_truth_binary == 1)] = [255, 0, 0]
-# False Positive 
-color_map[(predicted_binary == 1) & (ground_truth_binary == 0)] = [0, 0, 255]
+from sklearn.metrics import precision_score, recall_score
 
 
-plt.figure(figsize=(15, 6))
+# =========================
+# Config
+# =========================
+PREDICTED_DIR = r"Your_pred_folder"
+GROUND_TRUTH_DIR = r"Your_gt_folder"
+FILENAME = "image.png"
 
-plt.subplot(1, 4, 1)
-plt.title("Predicted (Binary)")
-plt.imshow(predicted_binary, cmap='gray')
+THRESHOLD = 255  # binary mask assumption
 
-plt.subplot(1, 4, 2)
-plt.title("Ground Truth (Binary)")
-plt.imshow(ground_truth_binary, cmap='gray')
 
-plt.subplot(1, 4, 3)
-plt.title("Overlap Visualization")
-plt.imshow(color_map[..., ::-1])  # BGR→RGB conversion
+# =========================
+# Utils
+# =========================
+def load_gray_image(path: str):
+    img = cv2.imread(path, cv2.IMREAD_GRAYSCALE)
+    if img is None:
+        raise FileNotFoundError(f"Image not found: {path}")
+    return img
 
-plt.subplot(1, 4, 4)
-plt.title("Color Legend")
-legend = np.zeros((100, 300, 3), dtype=np.uint8)
-legend[10:40, 10:60] = [0, 255, 0]
-legend[10:40, 110:160] = [255, 0, 0]
-legend[10:40, 210:260] = [0, 0, 255]
-plt.imshow(legend)
-plt.text(70, 30, "TP (correct)", color='green', fontsize=10, va='center')
-plt.text(170, 30, "FN (missed)", color='red', fontsize=10, va='center')
-plt.text(270, 30, "FP (false detect)", color='blue', fontsize=10, va='center')
-plt.axis('off')
 
-plt.tight_layout()
-plt.show()
+def binarize(image: np.ndarray, threshold: int = 255):
+    """
+    Convert grayscale mask to binary mask.
+    Assumes clean 0/255 input by default.
+    """
+    return (image == threshold).astype(np.uint8)
+
+
+def compute_metrics(gt: np.ndarray, pred: np.ndarray):
+    """
+    Compute Precision, Recall, IoU.
+    """
+    gt_flat = gt.flatten()
+    pred_flat = pred.flatten()
+
+    precision = precision_score(gt_flat, pred_flat, zero_division=0)
+    recall = recall_score(gt_flat, pred_flat, zero_division=0)
+
+    intersection = np.logical_and(gt, pred).sum()
+    union = np.logical_or(gt, pred).sum()
+    iou = intersection / union if union > 0 else 0.0
+
+    return precision, recall, iou
+
+
+def create_overlay(gt: np.ndarray, pred: np.ndarray):
+    """
+    TP: Green
+    FN: Red
+    FP: Blue
+    """
+    h, w = gt.shape
+    color_map = np.zeros((h, w, 3), dtype=np.uint8)
+
+    tp = (pred == 1) & (gt == 1)
+    fn = (pred == 0) & (gt == 1)
+    fp = (pred == 1) & (gt == 0)
+
+    color_map[tp] = [0, 255, 0]
+    color_map[fn] = [255, 0, 0]
+    color_map[fp] = [0, 0, 255]
+
+    return color_map
+
+
+def visualize(gt, pred, overlay):
+    fig, axes = plt.subplots(1, 4, figsize=(15, 5))
+
+    axes[0].imshow(pred, cmap="gray")
+    axes[0].set_title("Prediction")
+    axes[0].axis("off")
+
+    axes[1].imshow(gt, cmap="gray")
+    axes[1].set_title("Ground Truth")
+    axes[1].axis("off")
+
+    axes[2].imshow(cv2.cvtColor(overlay, cv2.COLOR_BGR2RGB))
+    axes[2].set_title("Overlay")
+    axes[2].axis("off")
+
+    # Legend
+    legend = np.zeros((100, 300, 3), dtype=np.uint8)
+    legend[10:40, 10:60] = [0, 255, 0]
+    legend[10:40, 110:160] = [255, 0, 0]
+    legend[10:40, 210:260] = [0, 0, 255]
+
+    axes[3].imshow(legend)
+    axes[3].set_title("Legend (TP/FN/FP)")
+    axes[3].axis("off")
+
+    plt.tight_layout()
+    plt.show()
+
+
+# =========================
+# Main
+# =========================
+def main():
+    pred_path = os.path.join(PREDICTED_DIR, FILENAME)
+    gt_path = os.path.join(GROUND_TRUTH_DIR, FILENAME)
+
+    pred_img = load_gray_image(pred_path)
+    gt_img = load_gray_image(gt_path)
+
+    # resize pred to GT (mask-safe)
+    gt_h, gt_w = gt_img.shape
+    pred_img = cv2.resize(pred_img, (gt_w, gt_h), interpolation=cv2.INTER_NEAREST)
+
+    # binarization
+    pred_bin = binarize(pred_img, THRESHOLD)
+    gt_bin = binarize(gt_img, THRESHOLD)
+
+    # metrics
+    precision, recall, iou = compute_metrics(gt_bin, pred_bin)
+
+    print("=== Evaluation Metrics ===")
+    print(f"Precision: {precision:.4f}")
+    print(f"Recall:    {recall:.4f}")
+    print(f"IoU:       {iou:.4f}")
+
+    # visualization
+    overlay = create_overlay(gt_bin, pred_bin)
+    visualize(gt_bin, pred_bin, overlay)
+
+
+if __name__ == "__main__":
+    main()
