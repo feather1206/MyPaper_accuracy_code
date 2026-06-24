@@ -17,7 +17,7 @@ predicted_image = cv2.imread(predicted_path, cv2.IMREAD_GRAYSCALE)
 ground_truth_image = cv2.imread(ground_truth_path, cv2.IMREAD_GRAYSCALE)
 
 if predicted_image is None or ground_truth_image is None:
-    raise FileNotFoundError(f"画像が読み込めませんでした。\nPred: {predicted_path}\nGT: {ground_truth_path}")
+    raise FileNotFoundError(f"The image could not be loaded.\nPred: {predicted_path}\nGT: {ground_truth_path}")
 
 # resize predicted image to match ground truth size
 gt_height, gt_width = ground_truth_image.shape[:2]
@@ -59,7 +59,7 @@ plt.imshow(ground_truth_binary, cmap='gray')
 
 plt.subplot(1, 4, 3)
 plt.title("Overlap Visualization")
-plt.imshow(color_map[..., ::-1])  # BGR→RGB変換
+plt.imshow(color_map[..., ::-1])  # BGR→RGB conversion
 
 plt.subplot(1, 4, 4)
 plt.title("Color Legend")
